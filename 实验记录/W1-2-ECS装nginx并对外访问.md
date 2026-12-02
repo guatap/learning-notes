@@ -163,15 +163,16 @@ Thank you for using apache httpd.
 
 **页面上写的是 `apache httpd`，不是 nginx。** 第一次看到会以为装错了。
 
-### 证据链：三环，两环已闭环，一环待补
+### 证据链：四环，三环已闭环，最后一环待补
 
-这个结论不能靠猜，要一环一环钉死。我把它拆成三环：
+这个结论不能靠猜，要一环一环钉死：
 
 | # | 断言 | 验证命令 | 状态 |
 |---|---|---|---|
 | ① | 页面内容是 Apache 风格 | 浏览器访问看页面文字 | ✅ 已见 |
 | ② | 响应确实是 nginx 发的 | `curl -I http://127.0.0.1` | ✅ `Server: nginx/1.24.0` |
-| ③ | **这个页面文件是谁装的** | `rpm -ql alinux-logos-httpd` | ✅ **是 `alinux-logos-httpd` 包提供的** |
+| ③ | `alinux-logos-httpd` 这个包提供 Apache 风格测试页 | `rpm -ql alinux-logos-httpd` | ✅ 提供 `/usr/share/testpage/index.html` |
+| ④ | **`/usr/share/nginx/html/index.html` 这个文件是谁装的** | `rpm -qf /usr/share/nginx/html/index.html` | ⚠️ **待补** |
 
 ### ② 响应方是 nginx
 
@@ -195,7 +196,7 @@ Accept-Ranges: bytes
 
 **`Server: nginx/1.24.0`** —— 响应头明确写着是 nginx 发的，和 `dnf` 装的版本号完全对上。
 
-### ③ 页面文件确实是那个包装的
+### ③ 那个包确实提供 Apache 风格测试页
 
 ```bash
 rpm -ql alinux-logos-httpd
@@ -210,24 +211,66 @@ rpm -ql alinux-logos-httpd
 
 **这个包只装了 4 个文件，其中 `/usr/share/testpage/index.html` 就是那个 Apache 风格的测试页。**
 
-> **注意一个细节**：它**没有**直接装到 `/usr/share/nginx/html/index.html`。
-> 所以"覆盖"这个说法不准确——更可能是 nginx 的默认站点根目录被指到了 `/usr/share/testpage`（软链接或配置指定）。
-> **这一环我还没验证**，命令见下面 §3.1。
-
-`Last-Modified: 2021-07-01` 和 `Content-Length: 452` 现在也都解释得通了：那是 2021 年打包进 rpm 的文件，452 字节是它的原始大小。
-
-### 3.1 待补的一环：nginx 为什么去读那个文件
+### ④ 站点根目录查证：是**真目录**，不是软链接
 
 ```bash
-ls -ld /usr/share/nginx/html          # 看它是不是指向 testpage 的软链接
-grep -rn "root" /etc/nginx/nginx.conf  # 看默认站点根目录配在哪
+ls /usr/share/nginx/html/
+ls -ld /usr/share/nginx/html
 ```
 
-两种可能：
-- `ls -ld` 显示 `/usr/share/nginx/html -> /usr/share/testpage`（软链接）
-- 或 `grep` 显示 `root /usr/share/testpage;`（配置指定）
+```
+404.html  50x.html  icons/  index.html  nginx-logo.png  poweredby.png
 
-**找到哪一条，证据链就彻底闭合了。** 这一步是真正的"能扛住追问"——面试官问"你怎么知道是那个包"，你可以从"页面长这样"一路讲到"rpm 文件清单里就是这个 path"。
+drwxr-xr-x 3 root root 4096 Dec  2 16:16 /usr/share/nginx/html
+```
+
+**两个关键发现：**
+
+1. **`ls -ld` 显示是 `drwxr-xr-x` 的真目录，不是 `lrwxrwxrwx` 的软链接**——我上一版猜的"可能 A：软链接指向 testpage"**猜错了**
+2. **目录里同时有 `nginx-logo.png`、`poweredby.png`、`404.html`、`50x.html`**——这些是 **nginx 自带的默认文件**，说明 `/usr/share/nginx/html` 确实是 nginx 自己的站点根目录
+
+再看 `index.html` 的真实内容：
+
+```bash
+cat /usr/share/nginx/html/index.html
+```
+
+```html
+<!DOCTYPE html>
+<html>
+<head>
+<title>HTTP Server Test Page</title>
+...
+<h1>Welcome to HTTP Server Test Page!</h1>
+<p>If you see this page, the httpd web server is successfully installed and
+working. Further configuration is required.</p>
+
+<p><em>Thank you for using apache httpd.</em></p>
+</body>
+</html>
+```
+
+**结论修正**：nginx 的站点根目录是它自己的真目录，但**其中 `index.html` 这个文件被换成了 Apache 测试页的内容**，而 `nginx-logo.png`、`404.html` 等其它文件仍是 nginx 原装的。
+
+所以"**覆盖 index.html**"这个说法在**结果上是成立的**，只是机制不明——不是软链接，是这个文件本身被替换了。
+
+### 4.1 最后一环：谁装了这个 index.html
+
+```bash
+rpm -qf /usr/share/nginx/html/index.html    # 查这个文件属于哪个包
+ls -l /usr/share/nginx/html/index.html      # 看它的时间戳和大小
+```
+
+`rpm -qf` 会直接告诉你是哪个 rpm 拥有这个文件，这是唯一权威答案。三种可能：
+
+- 报 `nginx`（说明 nginx 包自己就带这个 index.html）
+- 报 `alinux-logos-httpd`（则该包除 `/usr/share/testpage` 外的文件是脚本装的，`rpm -ql` 不显示）
+- 报 `not owned by any package`（说明是某包的 `%post` 脚本拷过去的）
+
+> **这里有个坑值得记**：`rpm -ql` 只列**包内声明的文件**，不列 `%post`/`%pre` 等安装脚本**运行时生成或拷贝的文件**。所以"`rpm -ql` 里没有 → 不是它装的"这个推论是**不严谨的**——这是我上一版犯的错。
+
+
+**找到哪一条，证据链就彻底闭合了。** 这一步是真正的"能扛住追问"——面试官问"你怎么知道是谁装的"，你可以从"页面长这样"一路讲到"`rpm -qf` 指向的包"。
 
 ### 从响应头还能读出的信息（面试加分）
 
@@ -240,8 +283,7 @@ grep -rn "root" /etc/nginx/nginx.conf  # 看默认站点根目录配在哪
 | `ETag:` | `"60dd8909-1c4"` | 文件指纹，浏览器用它判断"有没有变"，没变返回 304 走缓存 |
 | `Accept-Ranges: bytes` | — | 支持断点续传/分段下载 |
 
-> **`Last-Modified: 2021-07-01` 这个细节很关键**：如果是我写的页面，修改时间必然是今天。日期停在 2021 年，说明它随安装包一起发下来，从没被改过——和 `rpm -ql` 的结果完全吻合。
-
+> **`Last-Modified: 2021-07-01` 这个细节很关键**：如果是我写的页面，修改时间必然是今天。日期停在 2021 年，说明它随安装包一起发下来，从没被改过。
 
 **再确认一下端口归属：**
 
@@ -252,7 +294,12 @@ ss -tnl | grep :80
 期望看到 `users:(("nginx",pid=...,fd=...))` —— 明确是 nginx 进程在监听。
 
 > **面试怎么用这段**：面试官问"你怎么确认一个服务真的在跑"，多数人答 `systemctl status`。你可以答：
-> "`systemctl status` 只证明**进程起来了**，不证明**端口在监听**、更不证明**响应正确**。我的做法是三层验证——`systemctl status` 看进程 → `ss -tnl` 看端口归属 → `curl -I` 看响应头和状态码。我遇到过 nginx 进程正常、但页面显示的是 Apache 测试页的情况，一度以为装错了，最后用 `curl -I` 看到 `Server: nginx/1.24.0` 确认响应确实来自 nginx，再用 `rpm -ql alinux-logos-httpd` 查到那个页面文件就是这个包提供的。"
+>
+> "`systemctl status` 只证明**进程起来了**，不证明**端口在监听**、更不证明**响应正确**。我的做法是三层验证——`systemctl status` 看进程 → `ss -tnl` 看端口归属 → `curl -I` 看响应头和状态码。
+>
+> 我遇到过 nginx 进程正常、但页面显示的是 Apache 测试页的情况，一度以为装错了。`curl -I` 看到 `Server: nginx/1.24.0`，确认响应确实来自 nginx；`rpm -ql alinux-logos-httpd` 查到这个包提供了一份 Apache 风格的测试页在 `/usr/share/testpage/`。
+>
+> **中间我还走了一条弯路**：一开始我推断是那个包"覆盖"了 nginx 的首页，因为 `rpm -ql` 里确实没有 `/usr/share/nginx/html/index.html`。但 `rpm -ql` **只列包内声明的文件，不列安装脚本运行时拷贝的文件**，所以"清单里没有就等于不是它装的"这个推论是错的。正确的命令是 `rpm -qf /usr/share/nginx/html/index.html`——直接问系统这个文件属于哪个包。"
 
 ---
 
@@ -308,9 +355,11 @@ ss -tnl | grep :80
 - [x] 安全组入方向有 HTTP(80) 允许规则
 - [x] 浏览器 `http://8.136.217.225` 能看到页面
 - [x] **`curl -I http://127.0.0.1` 返回 `Server: nginx/1.24.0`** ← 已证明响应来自 nginx
-- [x] **`rpm -ql alinux-logos-httpd` 确认页面文件 `/usr/share/testpage/index.html` 是这个包提供的**
+- [x] **`rpm -ql alinux-logos-httpd` 确认该包提供 `/usr/share/testpage/index.html`**
+- [x] **`ls -ld /usr/share/nginx/html` 确认是真目录（非软链接），目录里同时有 nginx 自带的 logo/404.html**
+- [x] **`cat /usr/share/nginx/html/index.html` 确认内容就是 Apache 测试页**
 - [x] **本机 PowerShell 用 `.pem` 密钥登录成功**（`ssh -i` 一次过，没遇到权限报错）
-- [ ] `ls -ld /usr/share/nginx/html` 确认站点根目录指向 testpage ← 待补（证据链最后一环）
+- [ ] `rpm -qf /usr/share/nginx/html/index.html` 查出这个 index.html 属于哪个包 ← 待补（证据链最后一环，非必须）
 
 ---
 
