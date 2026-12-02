@@ -7,7 +7,17 @@
 
 | 编号 | 日期 | 主题 | 涉及产品 | 用时 | 关键产出 |
 |---|---|---|---|---|---|
-| [W1-2](W1-2-ECS装nginx并对外访问.md) | 2026-12-02 | ECS 装 nginx 并对外提供访问 | ECS / 安全组 / firewalld | 5h | 四层链路打通；发现 `alinux-logos-httpd` 覆盖默认首页 |
+| [W1-2](W1-2-ECS装nginx并对外访问.md) | 2026-12-02 | ECS 装 nginx 并对外提供访问 + 密钥登录 | ECS / 安全组 / firewalld / SSH | 5h | 四层链路打通；`curl -I` 证明响应来自 `nginx/1.24.0`；`.pem` 密钥登录一次通过 |
+
+## 已验证的关键证据
+
+| 断言 | 证据 | 位置 |
+|---|---|---|
+| nginx 真的在跑 | `systemctl status` → `Active: active (running) since 16:16:43` | W1-2 §二.2 |
+| 响应确实由 nginx 发出 | `curl -I` → `Server: nginx/1.24.0` | W1-2 §三 |
+| 机器内放行 80 | `firewall-cmd --list-ports` → `80/tcp` | W1-2 §二.3 |
+| 云平台放行 80 | 安全组入方向 HTTP(80) `0.0.0.0/0` | W1-2 §二.4 |
+| 密钥登录可用 | `ssh -i ... root@8.136.217.225` 一次成功 | W1-2 §七 |
 
 ## 每篇的固定结构
 

@@ -38,7 +38,9 @@ Linux / Shell / Docker / Kubernetes / 阿里云 ECS、VPC、SLB、OSS、RDS、AC
   - [x] 安全组配好（22 限定来源 + 80 开放）
   - [x] 机器内 firewalld 放行 80
   - [x] nginx 装好，浏览器能访问
-  - [ ] 密钥对登录（`.pem` 已下载，待验证 `ssh -i`）
+  - [x] `curl -I` 验证响应头 `Server: nginx/1.24.0`
+  - [x] 密钥对登录（PowerShell `ssh -i` 一次成功）
+  - [ ] 打安全补丁（3 个 Important Security notice）
   - [ ] 云盘扩容 / 快照 / 自定义镜像 / UserData
 - [ ] W2 VPC 与 SLB
 - [ ] W3 OSS 与 RDS
