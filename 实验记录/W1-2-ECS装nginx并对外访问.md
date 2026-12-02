@@ -36,7 +36,7 @@ dnf install -y nginx
 |---|---|---|
 | `nginx` | `1:1.24.0-3.0.2.al8.9` | 主程序 |
 | `nginx-filesystem` | `1:1.24.0-3.0.2.al8.9` | 目录结构（`/etc/nginx`、`/usr/share/nginx/html`） |
-| `alinux-logos-httpd` | `82.0-1.1.al8` | **阿里云定制包，提供默认首页** ← 后面会出问题 |
+| `alinux-logos-httpd` | `82.0-1.1.al8` | **阿里云定制包，提供 Apache 风格的测试页** ← 后面会出问题 |
 
 共 3 个包、14 MB、装完占 1.9 M。
 
@@ -163,11 +163,17 @@ Thank you for using apache httpd.
 
 **页面上写的是 `apache httpd`，不是 nginx。** 第一次看到会以为装错了。
 
-**真相**：这是第 1 步那个 `alinux-logos-httpd` 包干的——阿里云把 Apache 的经典测试页做成了自己的包，安装时覆盖了 nginx 的默认首页 `/usr/share/nginx/html/index.html`。
+### 证据链：三环，两环已闭环，一环待补
 
-**也就是说：页面是 nginx 吐出来的，只是内容长得像 Apache 的。** 两者不冲突。
+这个结论不能靠猜，要一环一环钉死。我把它拆成三环：
 
-**怎么证明？实测结果如下（已亲手验证）：**
+| # | 断言 | 验证命令 | 状态 |
+|---|---|---|---|
+| ① | 页面内容是 Apache 风格 | 浏览器访问看页面文字 | ✅ 已见 |
+| ② | 响应确实是 nginx 发的 | `curl -I http://127.0.0.1` | ✅ `Server: nginx/1.24.0` |
+| ③ | **这个页面文件是谁装的** | `rpm -ql alinux-logos-httpd` | ✅ **是 `alinux-logos-httpd` 包提供的** |
+
+### ② 响应方是 nginx
 
 ```bash
 curl -I http://127.0.0.1
@@ -187,20 +193,55 @@ Accept-Ranges: bytes
 
 ![curl 本机响应头](../截图--通常由项目截图/w1/简单的nginx/06-实例内curl本机-响应头Server-nginx-1.24.0.png)
 
-**`Server: nginx/1.24.0` —— 这一行就是证据**：页面内容是 Apache 风格的，但**响应头明确写着是 nginx 发的**。两个事实同时成立，不矛盾。
+**`Server: nginx/1.24.0`** —— 响应头明确写着是 nginx 发的，和 `dnf` 装的版本号完全对上。
 
-**从这段响应头还能读出的信息（面试加分）：**
+### ③ 页面文件确实是那个包装的
+
+```bash
+rpm -ql alinux-logos-httpd
+```
+
+```
+/usr/share/licenses/alinux-logos-httpd
+/usr/share/licenses/alinux-logos-httpd/COPYING
+/usr/share/testpage
+/usr/share/testpage/index.html
+```
+
+**这个包只装了 4 个文件，其中 `/usr/share/testpage/index.html` 就是那个 Apache 风格的测试页。**
+
+> **注意一个细节**：它**没有**直接装到 `/usr/share/nginx/html/index.html`。
+> 所以"覆盖"这个说法不准确——更可能是 nginx 的默认站点根目录被指到了 `/usr/share/testpage`（软链接或配置指定）。
+> **这一环我还没验证**，命令见下面 §3.1。
+
+`Last-Modified: 2021-07-01` 和 `Content-Length: 452` 现在也都解释得通了：那是 2021 年打包进 rpm 的文件，452 字节是它的原始大小。
+
+### 3.1 待补的一环：nginx 为什么去读那个文件
+
+```bash
+ls -ld /usr/share/nginx/html          # 看它是不是指向 testpage 的软链接
+grep -rn "root" /etc/nginx/nginx.conf  # 看默认站点根目录配在哪
+```
+
+两种可能：
+- `ls -ld` 显示 `/usr/share/nginx/html -> /usr/share/testpage`（软链接）
+- 或 `grep` 显示 `root /usr/share/testpage;`（配置指定）
+
+**找到哪一条，证据链就彻底闭合了。** 这一步是真正的"能扛住追问"——面试官问"你怎么知道是那个包"，你可以从"页面长这样"一路讲到"rpm 文件清单里就是这个 path"。
+
+### 从响应头还能读出的信息（面试加分）
 
 | 字段 | 值 | 说明 |
 |---|---|---|
 | `HTTP/1.1 200 OK` | 200 | 正常返回（404 找不到、403 没权限、502 后端挂了） |
-| `Server:` | `nginx/1.24.0` | **响应方身份**，和 `dnf` 装的版本号完全对上 |
-| `Content-Length:` | `452` | 首页 HTML 只有 452 字节，所以是**默认页**不是自己的网站 |
-| `Last-Modified:` | `2021-07-01` | **文件修改时间**——2021 年的文件，进一步证明是包自带的，不是我写的 |
-| `ETag:` | `"60dd8909-1c4"` | 文件指纹，浏览器下次请求用它判断"有没有变"，没变就返回 304 走缓存 |
+| `Server:` | `nginx/1.24.0` | **响应方身份**，与 `dnf` 装的版本一致 |
+| `Content-Length:` | `452` | 首页只有 452 字节，是**默认页**不是自己的网站 |
+| `Last-Modified:` | `2021-07-01` | **文件修改时间**，2021 年 → 随 rpm 发下来从没改过 |
+| `ETag:` | `"60dd8909-1c4"` | 文件指纹，浏览器用它判断"有没有变"，没变返回 304 走缓存 |
 | `Accept-Ranges: bytes` | — | 支持断点续传/分段下载 |
 
-> **`Last-Modified: 2021-07-01` 这个细节很能说明问题**：如果这是我写的页面，修改时间必然是今天。日期停在 2021 年，说明它随安装包一起发下来，从没被改过——和"`alinux-logos-httpd` 覆盖了首页"完全吻合。
+> **`Last-Modified: 2021-07-01` 这个细节很关键**：如果是我写的页面，修改时间必然是今天。日期停在 2021 年，说明它随安装包一起发下来，从没被改过——和 `rpm -ql` 的结果完全吻合。
+
 
 **再确认一下端口归属：**
 
@@ -210,16 +251,8 @@ ss -tnl | grep :80
 
 期望看到 `users:(("nginx",pid=...,fd=...))` —— 明确是 nginx 进程在监听。
 
-**顺手查这个包到底装了什么：**
-
-```bash
-rpm -ql alinux-logos-httpd        # 列出这个包的所有文件
-```
-
-预期会看到 `/usr/share/nginx/html/index.html` —— 一眼确认是这个包覆盖了首页。
-
 > **面试怎么用这段**：面试官问"你怎么确认一个服务真的在跑"，多数人答 `systemctl status`。你可以答：
-> "`systemctl status` 只证明**进程起来了**，不证明**端口在监听**、更不证明**响应正确**。我的做法是三层验证——`systemctl status` 看进程 → `ss -tnl` 看端口归属 → `curl -I` 看响应头和状态码。我遇到过 nginx 进程正常、但页面显示的是 Apache 测试页的情况，一度以为装错了，最后用 `curl -I` 看到 `Server: nginx/1.24.0`，才确认响应确实来自 nginx——真正的原因是 `alinux-logos-httpd` 这个包把默认首页覆盖成了阿里云定制的 Apache 风格页面。"
+> "`systemctl status` 只证明**进程起来了**，不证明**端口在监听**、更不证明**响应正确**。我的做法是三层验证——`systemctl status` 看进程 → `ss -tnl` 看端口归属 → `curl -I` 看响应头和状态码。我遇到过 nginx 进程正常、但页面显示的是 Apache 测试页的情况，一度以为装错了，最后用 `curl -I` 看到 `Server: nginx/1.24.0` 确认响应确实来自 nginx，再用 `rpm -ql alinux-logos-httpd` 查到那个页面文件就是这个包提供的。"
 
 ---
 
@@ -275,8 +308,9 @@ rpm -ql alinux-logos-httpd        # 列出这个包的所有文件
 - [x] 安全组入方向有 HTTP(80) 允许规则
 - [x] 浏览器 `http://8.136.217.225` 能看到页面
 - [x] **`curl -I http://127.0.0.1` 返回 `Server: nginx/1.24.0`** ← 已证明响应来自 nginx
+- [x] **`rpm -ql alinux-logos-httpd` 确认页面文件 `/usr/share/testpage/index.html` 是这个包提供的**
 - [x] **本机 PowerShell 用 `.pem` 密钥登录成功**（`ssh -i` 一次过，没遇到权限报错）
-- [ ] `rpm -ql alinux-logos-httpd` 确认它提供了 index.html ← 待补（非必须，`curl -I` 已足够）
+- [ ] `ls -ld /usr/share/nginx/html` 确认站点根目录指向 testpage ← 待补（证据链最后一环）
 
 ---
 
