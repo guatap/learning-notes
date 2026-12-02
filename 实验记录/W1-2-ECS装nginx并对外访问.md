@@ -167,38 +167,59 @@ Thank you for using apache httpd.
 
 **也就是说：页面是 nginx 吐出来的，只是内容长得像 Apache 的。** 两者不冲突。
 
-**怎么证明？（这是本节的核心任务，务必亲手做）**
+**怎么证明？实测结果如下（已亲手验证）：**
 
 ```bash
-# 三选一，任一个都能证明"响应确实是 nginx 发的"
-curl -I http://127.0.0.1          # 看响应头里有没有 Server: nginx
-ps -ef | grep nginx               # 看进程在不在
-ss -tnl | grep :80                # 看 80 端口是谁在监听
+curl -I http://127.0.0.1
 ```
 
-期望看到：
-
 ```
-$ curl -I http://127.0.0.1
 HTTP/1.1 200 OK
-Server: nginx/1.24.0        ← 关键证据
-
-$ ss -tnl | grep :80
-LISTEN 0  511  0.0.0.0:80  0.0.0.0:*    users:(("nginx",pid=13706,fd=6))
+Server: nginx/1.24.0
+Date: Wed, 02 Dec 2026 09:22:47 GMT
+Content-Type: text/html
+Content-Length: 452
+Last-Modified: Thu, 01 Jul 2021 09:21:13 GMT
+Connection: keep-alive
+ETag: "60dd8909-1c4"
+Accept-Ranges: bytes
 ```
 
-如果 `Server:` 显示的是 `Apache`，说明机器上真的跑着 httpd，需要 `systemctl stop httpd && systemctl disable httpd`。
+![curl 本机响应头](../截图--通常由项目截图/w1/简单的nginx/06-实例内curl本机-响应头Server-nginx-1.24.0.png)
 
-**顺便检查这个包到底装了什么：**
+**`Server: nginx/1.24.0` —— 这一行就是证据**：页面内容是 Apache 风格的，但**响应头明确写着是 nginx 发的**。两个事实同时成立，不矛盾。
+
+**从这段响应头还能读出的信息（面试加分）：**
+
+| 字段 | 值 | 说明 |
+|---|---|---|
+| `HTTP/1.1 200 OK` | 200 | 正常返回（404 找不到、403 没权限、502 后端挂了） |
+| `Server:` | `nginx/1.24.0` | **响应方身份**，和 `dnf` 装的版本号完全对上 |
+| `Content-Length:` | `452` | 首页 HTML 只有 452 字节，所以是**默认页**不是自己的网站 |
+| `Last-Modified:` | `2021-07-01` | **文件修改时间**——2021 年的文件，进一步证明是包自带的，不是我写的 |
+| `ETag:` | `"60dd8909-1c4"` | 文件指纹，浏览器下次请求用它判断"有没有变"，没变就返回 304 走缓存 |
+| `Accept-Ranges: bytes` | — | 支持断点续传/分段下载 |
+
+> **`Last-Modified: 2021-07-01` 这个细节很能说明问题**：如果这是我写的页面，修改时间必然是今天。日期停在 2021 年，说明它随安装包一起发下来，从没被改过——和"`alinux-logos-httpd` 覆盖了首页"完全吻合。
+
+**再确认一下端口归属：**
+
+```bash
+ss -tnl | grep :80
+```
+
+期望看到 `users:(("nginx",pid=...,fd=...))` —— 明确是 nginx 进程在监听。
+
+**顺手查这个包到底装了什么：**
 
 ```bash
 rpm -ql alinux-logos-httpd        # 列出这个包的所有文件
 ```
 
-预期会看到 `/usr/share/nginx/html/index.html` —— 一眼就能确认是这个包覆盖了首页。
+预期会看到 `/usr/share/nginx/html/index.html` —— 一眼确认是这个包覆盖了首页。
 
 > **面试怎么用这段**：面试官问"你怎么确认一个服务真的在跑"，多数人答 `systemctl status`。你可以答：
-> "`systemctl status` 只证明**进程起来了**，不证明**端口在监听**、更不证明**响应正确**。我的做法是三层验证——`systemctl status` 看进程 → `ss -tnl` 看端口归属 → `curl -I` 看响应头和状态码。我遇到过 nginx 进程正常但页面显示 Apache 内容的情况，最后查出是 `alinux-logos-httpd` 这个包覆盖了默认首页。"
+> "`systemctl status` 只证明**进程起来了**，不证明**端口在监听**、更不证明**响应正确**。我的做法是三层验证——`systemctl status` 看进程 → `ss -tnl` 看端口归属 → `curl -I` 看响应头和状态码。我遇到过 nginx 进程正常、但页面显示的是 Apache 测试页的情况，一度以为装错了，最后用 `curl -I` 看到 `Server: nginx/1.24.0`，才确认响应确实来自 nginx——真正的原因是 `alinux-logos-httpd` 这个包把默认首页覆盖成了阿里云定制的 Apache 风格页面。"
 
 ---
 
@@ -253,18 +274,59 @@ rpm -ql alinux-logos-httpd        # 列出这个包的所有文件
 - [x] `firewall-cmd --list-ports` 输出 `80/tcp`
 - [x] 安全组入方向有 HTTP(80) 允许规则
 - [x] 浏览器 `http://8.136.217.225` 能看到页面
-- [ ] **`curl -I http://127.0.0.1` 确认响应头是 `Server: nginx`** ← 待补，这是证明的关键
-- [ ] **`rpm -ql alinux-logos-httpd` 确认它提供了 index.html** ← 待补
-- [ ] 本机 PowerShell `ssh -i` 密钥登录成功 ← 待补（需先放行自己家宽 IP 的 22）
+- [x] **`curl -I http://127.0.0.1` 返回 `Server: nginx/1.24.0`** ← 已证明响应来自 nginx
+- [x] **本机 PowerShell 用 `.pem` 密钥登录成功**（`ssh -i` 一次过，没遇到权限报错）
+- [ ] `rpm -ql alinux-logos-httpd` 确认它提供了 index.html ← 待补（非必须，`curl -I` 已足够）
 
 ---
 
-## 七、下一步（W1 剩余）
+## 七、密钥登录（W1 Day2 任务 1）
+
+```powershell
+PS C:\Users\g2894> D:
+PS D:\> ssh -i D:\dsh\aliyun\keys\_w1-key.pem root@8.136.217.225
+
+Welcome to Alibaba Cloud Elastic Compute Service !
+
+Updates Information Summary: available
+    3 Security notice(s)
+        3 Important Security notice(s)
+Run "dnf upgrade-minimal --security" to apply all updates.
+Last login: Wed Dec  2 16:36:45 2026 from 36.143.218.43
+[root@iZbp1a86e76ti3wa60gue5Z ~]#
+```
+
+![PowerShell 密钥登录成功](../截图--通常由项目截图/w1/密钥登录/01-PowerShell用pem密钥登录成功.png)
+
+**第一次就成功了，没出现 `WARNING: UNPROTECTED PRIVATE KEY FILE!`** —— 说明前面的 `icacls` 两条命令（`/inheritance:r` + `/grant:r "(R)"`）生效了，把继承权限清干净、只留了自己的读权限。
+
+### 登录成功那几行输出，每一行都有信息
+
+| 输出 | 含义 |
+|---|---|
+| `Welcome to Alibaba Cloud Elastic Compute Service !` | 阿里云的 `/etc/motd`，证明这是一台 ECS 而不是本地虚拟机 |
+| `3 Security notice(s)` / `3 Important` | **系统有 3 个重要安全更新没打**——`dnf upgrade-minimal --security` 就是打这些补丁 |
+| `Last login: ... from 36.143.218.43` | **上一次登录的来源 IP**。这条在安全排查时非常有用：如果这个 IP 不是你，说明有人登过 |
+
+> **面试点：`Last login` 是排查入侵的第一条命令。**
+> 发现服务器异常（CPU 打满、莫名进程）时，`last` / `lastb` / `lastlog` 三个命令能查出：谁登过、从哪登的、失败尝试多少次。
+> `lastb` 看失败记录，如果某个 IP 有几百次失败尝试，那就是在被爆破。
+
+### 顺手看一个现象：`\` 路径 vs `/` 路径
+
+我这条命令里写的是 `D:\dsh\aliyun\keys\_w1-key.pem`（反斜杠，Windows 风格），能成功——因为 PowerShell 的 `ssh` 是原生 Windows 程序，认反斜杠。
+
+如果换成 WSL 或 Git Bash，就必须写成 `/mnt/d/dsh/aliyun/keys/_w1-key.pem`。**同一个文件，不同环境的路径写法不一样**，这是跨平台操作最常见的翻车点。
+
+---
+
+## 八、下一步（W1 剩余）
 
 | 任务 | 关键命令/入口 | 验收 |
 |---|---|---|
-| 补做密钥登录 | 安全组加 22 → 自己家宽 IP/32；`ssh -i D:\dsh\aliyun\keys\w1-key.pem root@IP` | 能登进去，`whoami` 输出 root |
+| ~~密钥登录~~ | ~~`ssh -i D:\dsh\aliyun\keys\w1-key.pem root@IP`~~ | ✅ **已完成** |
 | 云盘扩容 | 控制台扩容 → `growpart /dev/vda 1` → `xfs_growfs /` | `df -hT` 看到容量变大，不用重启 |
 | 快照 + 回滚 | 控制台打快照 → 删个文件 → 回滚 | 文件回来了 |
 | 自定义镜像 | 控制台创建镜像 → 用它开新机器 | 新机器装好了 nginx |
 | UserData | 创建时填脚本 | `cat /var/log/cloud-init-output.log` 有输出 |
+| 打安全补丁 | `dnf upgrade-minimal --security` | 再登录时 `0 Security notice(s)` |
