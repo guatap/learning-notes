@@ -1,0 +1,270 @@
+# W1-2 ECS 上装 Nginx 并对外提供访问
+
+> 日期：2026-12-02 · 用时约 5h · 实例 `i-bp1a86e76ti3wa60gue5`
+> 目标：一台新开的 ECS，从 `dnf install` 到浏览器能打开页面，全程自己动手。
+
+---
+
+## 一、今天要做什么（开工前先看这段）
+
+一句话：**在一台空机器上装 nginx，让它能从公网访问。**
+
+听起来是"装个软件"这么简单，但实际要打通 **4 层**，任何一层没开都访问不了：
+
+```
+① 安全组（云平台层）   ← 控制台配，拦的是公网进来的包
+② firewalld（机器内）  ← ssh 里配，拦的是已经到机器上的包
+③ nginx 进程（应用层）  ← systemctl start，得真的在监听 80
+④ nginx 配置（应用层）  ← index.html 存不存在、root 路径对不对
+```
+
+**这四层的顺序不能乱**：外层不通，内层根本没法验证。你今天就撞上了第①层和第②层各一次。
+
+---
+
+## 二、做了什么（每一步 + 证据）
+
+### 第 1 步：装 nginx
+
+```bash
+dnf install -y nginx
+```
+
+实际输出要点（**这是 Alibaba Cloud Linux，包管理器是 `dnf` 不是 `yum`**，虽然 `yum` 也还能用，它是 dnf 的软链接）：
+
+| 包装了什么 | 版本 | 说明 |
+|---|---|---|
+| `nginx` | `1:1.24.0-3.0.2.al8.9` | 主程序 |
+| `nginx-filesystem` | `1:1.24.0-3.0.2.al8.9` | 目录结构（`/etc/nginx`、`/usr/share/nginx/html`） |
+| `alinux-logos-httpd` | `82.0-1.1.al8` | **阿里云定制包，提供默认首页** ← 后面会出问题 |
+
+共 3 个包、14 MB、装完占 1.9 M。
+
+![安装 nginx](../截图--通常由项目截图/w1/简单的nginx/01-安装nginx-1.24.0与依赖包.png)
+
+> **`.al8` 是什么意思**：al8 = Alibaba Cloud Linux 8 生态（Alinux 3 基于 RHEL 8），所以 `al8.9` 是给这套系统编译的版本号。
+
+---
+
+### 第 2 步：启动 + 开机自启 + 检查
+
+```bash
+systemctl start nginx     # 现在启动
+systemctl enable nginx    # 开机自启（建 multi-user.target.wants 软链接）
+systemctl status nginx    # 检查状态
+```
+
+输出关键行：
+
+```
+● nginx.service - The nginx HTTP and reverse proxy server
+     Loaded: loaded (/usr/lib/systemd/system/nginx.service; enabled; ...)
+     Active: active (running) since Wed 2026-12-02 16:16:43 CST; 14s ago
+   Main PID: 13706 (nginx)
+     CGroup: /system.slice/nginx.service
+             ├─13706 nginx: master process /usr/sbin/nginx
+             ├─13707 nginx: worker process
+             └─13708 nginx: worker process
+```
+
+![nginx 服务运行中](../截图--通常由项目截图/w1/简单的nginx/02-nginx服务-active-running-已设开机自启.png)
+
+**三个必须看懂的字段：**
+
+| 字段 | 值 | 含义 |
+|---|---|---|
+| `Loaded:` 结束处 | `enabled` | 已开机自启（如果显示 `disabled` 就是没设成功） |
+| `Active:` | `active (running)` | 正在运行（`failed` = 启动失败，`inactive (dead)` = 没启动） |
+| `Main PID` + 下面的树 | `13706` 是 master，`13707`/`13708` 是 worker | **master 只负责管理，真正接请求的是 worker** |
+
+> **面试点**：nginx 是 master-worker 模型。`worker_processes` 默认等于 CPU 核数（这台 2 核 → 2 个 worker），改配置后 `systemctl reload nginx` 会**平滑重启 worker 而不中断连接**（master 不退出），这是它比 `restart` 高级的地方。
+
+---
+
+### 第 3 步：机器内防火墙（firewalld）放行 80
+
+```bash
+firewall-cmd --add-port=80/tcp --permanent   # 写进永久配置（此时还没生效！）
+firewall-cmd --reload                        # 把永久配置读进内存，这才生效
+firewall-cmd --list-ports                    # 验证
+```
+
+实际输出：
+
+```
+Warning: ALREADY_ENABLED: 80:tcp
+success
+success
+80/tcp
+```
+
+![firewalld 放行 80](../截图--通常由项目截图/w1/简单的nginx/04-firewalld放行80端口-永久生效.png)
+
+**这里出现了一个 `Warning: ALREADY_ENABLED: 80:tcp`——说明 80 端口之前就已经放行过了。**
+
+> **关键理解（今天最重要的一个概念）**：
+> `--permanent` **不会立刻生效**，它只是写进磁盘的配置文件。
+> `--reload` 才是"把磁盘上的配置重新加载进内存"。
+> 所以正确顺序永远是：`--add-port ... --permanent` → `--reload` → `--list-ports` 验证。
+> 少了 `--reload`，你会遇到"我明明放行了怎么还是不通"。
+
+---
+
+### 第 4 步：安全组放行 80
+
+控制台 → 实例 → 网络与安全组 → 安全组规则 → 入方向：
+
+| 授权策略 | 优先级 | 协议 | 访问来源 | 访问目的 | 描述 |
+|---|---|---|---|---|---|
+| 允许 | 100 | 自定义 TCP | `100.104.0.0/16` | SSH(22) | System created rule. |
+| 允许 | 100 | 所有 ICMP-IPv4 | 任何位置 `0.0.0.0/0` | 全部(-1/-1) | System created rule. |
+| 允许 | 100 | 自定义 TCP | 任何位置 `0.0.0.0/0` | HTTP(80) | System created rule. |
+
+![安全组规则](../截图--通常由项目截图/w1/简单的nginx/03-安全组入方向规则-SSH限100.104.0.0-16-HTTP全开.png)
+
+**注意三件事：**
+
+1. **80 那条是系统自动创建的**（描述写 `System created rule.`），不是你手动加的
+2. **22 只放行了 `100.104.0.0/16`** —— 这是阿里云内网保留网段，给 Workbench/云助手用的
+3. **你自己家宽的 IP 还没单独放行 22** → 所以你本机 PowerShell `ssh -i` 大概率是连不上的
+
+> **安全组 vs firewalld 的区别（面试必考）**：
+>
+> | | 安全组 | firewalld |
+> |---|---|---|
+> | 在哪 | 云平台（虚拟化层） | 机器操作系统内 |
+> | 粒度 | 实例级 | 主机级 |
+> | 状态 | **有状态**（出去过的流量，回来的自动放行） | 默认无状态（进出都要配，靠 conntrack 补救） |
+> | 默认策略 | **拒绝**（只写允许，其余全关） | 默认拒绝入、允许出 |
+> | 谁能改 | 控制台/API | ssh 进去改 |
+>
+> **一句话**：安全组是"门口保安"，firewalld 是"房门锁"。两层都在，两层都要开。
+
+---
+
+### 第 5 步：浏览器验证
+
+访问 `http://8.136.217.225`：
+
+![浏览器访问成功](../截图--通常由项目截图/w1/简单的nginx/05-浏览器访问公网IP-返回欢迎页.png)
+
+页面显示：
+
+```
+Welcome to HTTP Server Test Page!
+If you see this page, the httpd web server is successfully installed and working.
+Further configuration is required.
+Thank you for using apache httpd.
+```
+
+---
+
+## 三、一个必须搞清楚的疑点（**这是今天最有价值的部分**）
+
+**页面上写的是 `apache httpd`，不是 nginx。** 第一次看到会以为装错了。
+
+**真相**：这是第 1 步那个 `alinux-logos-httpd` 包干的——阿里云把 Apache 的经典测试页做成了自己的包，安装时覆盖了 nginx 的默认首页 `/usr/share/nginx/html/index.html`。
+
+**也就是说：页面是 nginx 吐出来的，只是内容长得像 Apache 的。** 两者不冲突。
+
+**怎么证明？（这是本节的核心任务，务必亲手做）**
+
+```bash
+# 三选一，任一个都能证明"响应确实是 nginx 发的"
+curl -I http://127.0.0.1          # 看响应头里有没有 Server: nginx
+ps -ef | grep nginx               # 看进程在不在
+ss -tnl | grep :80                # 看 80 端口是谁在监听
+```
+
+期望看到：
+
+```
+$ curl -I http://127.0.0.1
+HTTP/1.1 200 OK
+Server: nginx/1.24.0        ← 关键证据
+
+$ ss -tnl | grep :80
+LISTEN 0  511  0.0.0.0:80  0.0.0.0:*    users:(("nginx",pid=13706,fd=6))
+```
+
+如果 `Server:` 显示的是 `Apache`，说明机器上真的跑着 httpd，需要 `systemctl stop httpd && systemctl disable httpd`。
+
+**顺便检查这个包到底装了什么：**
+
+```bash
+rpm -ql alinux-logos-httpd        # 列出这个包的所有文件
+```
+
+预期会看到 `/usr/share/nginx/html/index.html` —— 一眼就能确认是这个包覆盖了首页。
+
+> **面试怎么用这段**：面试官问"你怎么确认一个服务真的在跑"，多数人答 `systemctl status`。你可以答：
+> "`systemctl status` 只证明**进程起来了**，不证明**端口在监听**、更不证明**响应正确**。我的做法是三层验证——`systemctl status` 看进程 → `ss -tnl` 看端口归属 → `curl -I` 看响应头和状态码。我遇到过 nginx 进程正常但页面显示 Apache 内容的情况，最后查出是 `alinux-logos-httpd` 这个包覆盖了默认首页。"
+
+---
+
+## 四、踩的坑
+
+### 坑 1：Workbench 被安全组拦住（已记档 W1-1）
+
+我以为"只放行自己家宽的 22 端口"最安全，结果 Workbench 连不上。
+**根因**：Workbench 不是走我本机网络，而是走阿里云自己的服务器，源地址是 `100.104.0.0/16`。
+**详见**：[踩坑记录/W1-1-Workbench被安全组拦截.md](../踩坑记录/W1-1-Workbench被安全组拦截.md)
+
+### 坑 2：把 `https` 当 `http` 访问
+
+地址栏输 `https://8.136.217.225` 打不开，去掉 `s` 才行。
+**根因**：`http` 默认端口 **80**，`https` 默认端口 **443**。我只放行了 80，也没配 SSL 证书，443 上什么都没有。
+
+| 协议 | 默认端口 | 我这台机器 |
+|---|---|---|
+| `http://` | 80 | ✅ 已放行 + nginx 在监听 |
+| `https://` | 443 | ❌ 没放行、没证书、nginx 没配 |
+
+> **浏览器行为**：输 `https://IP:80` 会失败，因为协议和端口不匹配。要么写全 `http://IP:80`，要么只写 `http://IP`（省略即默认 80）。
+
+### 坑 3：漏了 `--` 导致命令不生效
+
+`firewall-cmd --reload` 我一度写成 `firewall-cmd reload`，参数不生效，界面一直刷新没用。
+**教训**：Linux 命令的参数前缀是强制的。`--reload` 和 `reload` 对 `firewall-cmd` 来说是两回事，前者是选项，后者会被当成非法参数或子命令。**报错信息一定要读**，`firewall-cmd` 会明确告诉你哪个参数不认识。
+
+---
+
+## 五、认知变化（面试素材）
+
+**我以为**：服务起来了，浏览器就能访问。
+**实际**：从浏览器到 nginx 中间有 4 道关卡，任何一道没开都是"打不开"，而且**表象不同**：
+
+| 卡在哪 | 浏览器表现 | 原因 |
+|---|---|---|
+| 安全组拒绝 | **超时**（转圈很久然后报错） | 包被丢弃，不回任何响应 |
+| firewalld 拒绝 | **拒绝连接** | 主动回了 TCP RST |
+| nginx 没监听 | **拒绝连接** | 端口没人 LISTEN |
+| nginx 配置错 | **502 / 403 / 404** | 能连上，但业务层出错 |
+
+> **"超时" vs "拒绝连接"能瞬间把排查范围砍一半**——超时说明包根本没到机器（安全组/DNS/网络问题），拒绝连接说明包到了但没进程接（firewalld/nginx 没起）。这一条面试说出来，对方就知道你真排过障。
+
+---
+
+## 六、自检清单
+
+- [x] `dnf install nginx` 成功，装的是 `1.24.0` + `alinux-logos-httpd` + `nginx-filesystem`
+- [x] `systemctl start/enable nginx` 成功，`Active: active (running)`
+- [x] `firewall-cmd --add-port=80/tcp --permanent` 执行后有 `--reload`
+- [x] `firewall-cmd --list-ports` 输出 `80/tcp`
+- [x] 安全组入方向有 HTTP(80) 允许规则
+- [x] 浏览器 `http://8.136.217.225` 能看到页面
+- [ ] **`curl -I http://127.0.0.1` 确认响应头是 `Server: nginx`** ← 待补，这是证明的关键
+- [ ] **`rpm -ql alinux-logos-httpd` 确认它提供了 index.html** ← 待补
+- [ ] 本机 PowerShell `ssh -i` 密钥登录成功 ← 待补（需先放行自己家宽 IP 的 22）
+
+---
+
+## 七、下一步（W1 剩余）
+
+| 任务 | 关键命令/入口 | 验收 |
+|---|---|---|
+| 补做密钥登录 | 安全组加 22 → 自己家宽 IP/32；`ssh -i D:\dsh\aliyun\keys\w1-key.pem root@IP` | 能登进去，`whoami` 输出 root |
+| 云盘扩容 | 控制台扩容 → `growpart /dev/vda 1` → `xfs_growfs /` | `df -hT` 看到容量变大，不用重启 |
+| 快照 + 回滚 | 控制台打快照 → 删个文件 → 回滚 | 文件回来了 |
+| 自定义镜像 | 控制台创建镜像 → 用它开新机器 | 新机器装好了 nginx |
+| UserData | 创建时填脚本 | `cat /var/log/cloud-init-output.log` 有输出 |
