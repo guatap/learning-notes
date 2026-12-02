@@ -271,7 +271,7 @@ ss -tnl | grep :80
 
 ---
 
-## 3.5 我是怎么一路推断错的（**这一段才是真正的面试素材**）
+## 四、我是怎么一路推断错的（**这一段才是真正的面试素材**）
 
 这一节原本只是"一个疑点"，结果我自己在里面连错三次，被三条命令逐个戳穿。**过程比结论值钱**，完整记下来：
 
@@ -316,7 +316,7 @@ rpm -qf /usr/share/nginx/html/index.html
 
 ---
 
-## 四、踩的坑
+## 五、踩的坑
 
 ### 坑 1：Workbench 被安全组拦住（已记档 W1-1）
 
@@ -343,7 +343,7 @@ rpm -qf /usr/share/nginx/html/index.html
 
 ---
 
-## 五、认知变化（面试素材）
+## 六、认知变化（面试素材）
 
 **我以为**：服务起来了，浏览器就能访问。
 **实际**：从浏览器到 nginx 中间有 4 道关卡，任何一道没开都是"打不开"，而且**表象不同**：
@@ -359,7 +359,7 @@ rpm -qf /usr/share/nginx/html/index.html
 
 ---
 
-## 六、自检清单
+## 七、自检清单
 
 - [x] `dnf install nginx` 成功，装的是 `1.24.0` + `alinux-logos-httpd` + `nginx-filesystem`
 - [x] `systemctl start/enable nginx` 成功，`Active: active (running)`
@@ -375,7 +375,7 @@ rpm -qf /usr/share/nginx/html/index.html
 
 ---
 
-## 七、密钥登录（W1 Day2 任务 1）
+## 八、密钥登录（W1 Day2 任务 1）
 
 ```powershell
 PS C:\Users\g2894> D:
@@ -415,7 +415,7 @@ Last login: Wed Dec  2 16:36:45 2026 from 36.143.218.43
 
 ---
 
-## 八、下一步（W1 剩余）
+## 九、下一步（W1 剩余）
 
 | 任务 | 关键命令/入口 | 验收 |
 |---|---|---|
