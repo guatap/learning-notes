@@ -36,3 +36,9 @@ id_ed25519
 Thumbs.db
 desktop.ini
 .DS_Store
+
+# 交接/会话数据（含 zip 与 session 日志，体积大且非作品集）
+子dsh的数据/
+*.zip
+*.jsonl
+
