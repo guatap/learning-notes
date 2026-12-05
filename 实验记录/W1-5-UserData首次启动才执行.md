@@ -308,14 +308,42 @@ firewall-cmd --list-ports
 - [x] 能用浏览器端页面作为"脚本执行过"的第三方证据
 - [x] 说清 `enable` 与 `start`、安全组与 firewalld 两组区别
 - [x] 知道试用简化入口不提供哪些配置项
-- [ ] 元数据三个字段实取一次（instance-id / region-id / private-ipv4）——顺延到明天
+- [x] 元数据三个字段实取一次（instance-id / region-id / private-ipv4）
 - [ ] EIP 解绑绑定实验——顺延到明天
+- [ ] 元数据加固模式（带 token）——顺延到明天
+
+### 元数据三字段实取（2026-12-05 15:15 补做）
+
+```text
+[root@iZbp151dijoii856i4v15xZ ~]# curl -s http://100.100.100.200/latest/meta-data/instance-id; echo
+i-bp151dijoii856i4v15x
+[root@iZbp151dijoii856i4v15xZ ~]# curl -s http://100.100.100.200/latest/meta-data/region-id; echo
+cn-hangzhou
+[root@iZbp151dijoii856i4v15xZ ~]# curl -s http://100.100.100.200/latest/meta-data/private-ipv4; echo
+172.25.98.206
+```
+
+三条输出各对应一个用途，不是随便挑的字段：
+
+| 字段 | 拿到 | 能用来干什么 |
+|---|---|---|
+| `instance-id` | `i-bp151dijoii856i4v15x` | 写进告警/巡检脚本，让消息说清"是哪台机器出的事"；也用于云 API 反查 |
+| `region-id` | `cn-hangzhou` | 脚本里做地域判断（例如"只在杭州地域装 CDN 测速工具"） |
+| `private-ipv4` | `172.25.98.206` | 集群节点自注册、Prometheus 抓取目标、Nginx 日志里的 upstream 地址 |
+
+两处细节值得记：
+
+1. **`; echo` 不是多余的**。元数据接口返回的内容**末尾不带换行符**，不加它，下一个提示符会直接黏在值后面，看起来像 `cn-hangzhou[root@...]#`，让人误以为值里混进了字符。
+2. **`region-id` 给的是 `cn-hangzhou`，不是中文"华东1（杭州）"**。控制台显示的是给人看的中文名，API 层用的是地域代号；同理 `zone-id` 才是可用区（带字母，如 `cn-hangzhou-j`），`region-id` 不带。脚本里判断地域必须用代号，不能用中文。
+
+**还差的**：加固模式（带 token 访问）还没做——见 §七 第 1 条。普通模式和加固模式的差别是"谁能访问元数据"，是面试里能拉开差距的点。
+
 
 ---
 
 ## 七、下一步
 
-1. 补做元数据实践：三个字段各取一次，并试一次加固模式（要带 token）
+1. ~~补做元数据实践：三个字段各取一次~~（2026-12-05 已完成，输出见 §六 末尾），**剩下加固模式（带 token）没做**
 2. 补做 EIP 解绑/绑定（注意：EIP 不绑也收闲置费）
 3. `dnf upgrade-minimal --security` 打那 3 个安全补丁
 4. `tail -f /var/log/nginx/access.log` 看实时日志（配合 W1-6 综合演练）
