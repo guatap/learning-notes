@@ -10,6 +10,7 @@
 | [W1-2](W1-2-ECS装nginx并对外访问.md) | 2026-12-02 | ECS 装 nginx 并对外提供访问 + 密钥登录 | ECS / 安全组 / firewalld / SSH / rpm | 5h | 四层链路打通；`curl -I` 证明响应来自 `nginx/1.24.0`；`.pem` 密钥登录一次通过；**用 `rpm -qf` 定案"页面写着 apache httpd 但服务确实是 nginx"** |
 | [W1-3](W1-3-云盘挂载与在线扩容.md) | 2026-12-02 | 数据盘挂载、在线扩容、反向释放 | ECS / 云盘 / fstab / growpart | 3h | `fdisk`→`mkfs.xfs`→`mount`→`fstab`→`growpart`→`xfs_growfs` 全链路跑通，重启后 `/data` 仍在；**同一天把 fstab 两个方向都踩了（盘在没写 / 盘没了还写着）** |
 | [W1-4](W1-4-快照与自定义镜像.md) | 2026-12-04 | 快照回滚、快照建盘取单文件、自定义镜像开新机、四类资源收尾 | ECS / 快照 / 自定义镜像 / OOS | 5h | 回滚恢复 `/etc/nginx`；**只用一块临时盘就把单个配置文件捞出来**；镜像开出的新机 nginx 自动 running+enabled；**查清"删镜像不会自动删快照"这个方向不对称** |
+| [W1-5](W1-5-UserData首次启动才执行.md) | 2026-12-05 | UserData 开机自动装 nginx：**失败的完整排查过程** | ECS / UserData / cloud-init / 元数据服务 / firewalld | 5h | `Up 14.27s → 29.43s` 证明脚本从没跑到跑了；浏览器端页面 `Deployed by UserData` 作第三方证据；**查清"填了不执行"的根因不是格式，是机器已经启动过**；顺带确认试用简化页缺 VPC/安全组/UserData 三类入口 |
 
 ## 已验证的关键证据
 
@@ -26,6 +27,9 @@
 | 快照可旁路恢复单文件 | `mount /dev/vdb3 /mnt/snap` 后 `ls /mnt/snap/etc/nginx/` 完整，`cp` 出来可用 | W1-4 §二.3 |
 | 自定义镜像可复制运行态 | 新机 `systemctl status nginx` → `active (running)` + `enabled`，浏览器访问成功 | W1-4 §二.4 |
 | 收尾未留孤儿资源 | 镜像 0 条、快照 0 个、云盘只剩系统盘、新实例已释放 | W1-4 §二.5 |
+| UserData 真的执行了（内部证据） | `Up 14.27s → 29.43s`，日志出现 `[userdata] 全部完成` 与 `dnf` 的 `Complete!` | W1-5 §二.6 |
+| UserData 真的执行了（外部证据） | 浏览器访问 `101.37.236.43` 显示 `Instance: i-bp151dijoii856i4v15x` + 执行时刻 | W1-5 §二.6 |
+| 双层防火墙都通 | `systemctl is-active firewalld` → `active`；`firewall-cmd --list-ports` → `80/tcp` | W1-5 §二.7 |
 
 ## 每篇的固定结构
 
