@@ -13,8 +13,10 @@ learning-notes/
 ├── 截图--通常由项目截图/    ← 全部实验截图，按周归档
 │   └── w1/简单的nginx/     ← 每张图配一句"这张图证明了什么"
 ├── 命令手册.md             ← 我跑过的每条命令：参数逐项解释 + 真实输出
-└── (不上传)                ← 周计划/ keys/ *.xlsx 只留本地
+└── (不上传)                ← 周计划/ keys/ 录屏/ *.xlsx 只留本地
 ```
+
+> 录屏（`录屏/*.mp4`）不进主仓库，走 **GitHub Release** 挂附件：网页上传单文件上限 25 MB，Release 附件上限 2 GB，且二进制会让仓库体积失控。
 
 ## 五个文件各是干什么的（别混）
 
@@ -35,15 +37,21 @@ Linux / Shell / Docker / Kubernetes / 阿里云 ECS、VPC、SLB、OSS、RDS、AC
 ## 现在的进度
 
 - [x] W0 准备周：账号、RAM、仓库
-- [ ] W1 云基础与 ECS
+- [ ] W1 云基础与 ECS（**6 / 7 天完成，剩第 7 天复盘**）
   - [x] 开第一台 ECS（2C4G 经济型 e，华东1 杭州 B 区）
   - [x] 安全组配好（22 限定来源 + 80 开放）
   - [x] 机器内 firewalld 放行 80
   - [x] nginx 装好，浏览器能访问
   - [x] `curl -I` 验证响应头 `Server: nginx/1.24.0`
   - [x] 密钥对登录（PowerShell `ssh -i` 一次成功）
+  - [x] 云盘挂载 + 在线扩容（`fdisk`→`mkfs.xfs`→`fstab`→`growpart`→`xfs_growfs`）
+  - [x] 快照回滚 + 快照旁路恢复单文件 + 自定义镜像开新机
+  - [x] UserData 开机自动装 nginx（失败一次，靠 `cloud-init clean --seed` 修好）
+  - [x] 实例元数据 `100.100.100.200` 取 instance-id / region-id / private-ipv4
+  - [x] 固定公网 IP 转 EIP → 解绑 → 释放
+  - [x] **闭卷重建七步走通，计时 25.5 分钟，录屏 15 分 03 秒**
   - [ ] 打安全补丁（3 个 Important Security notice）
-  - [ ] 云盘扩容 / 快照 / 自定义镜像 / UserData
+  - [ ] `resize2fs` 真正跑通（本轮全程走 XFS，未触及 ext4 分支）
 - [ ] W2 VPC 与 SLB
 - [ ] W3 OSS 与 RDS
 - [ ] W4 安全与项目一

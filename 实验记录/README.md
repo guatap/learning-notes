@@ -11,6 +11,7 @@
 | [W1-3](W1-3-云盘挂载与在线扩容.md) | 2026-12-02 | 数据盘挂载、在线扩容、反向释放 | ECS / 云盘 / fstab / growpart | 3h | `fdisk`→`mkfs.xfs`→`mount`→`fstab`→`growpart`→`xfs_growfs` 全链路跑通，重启后 `/data` 仍在；**同一天把 fstab 两个方向都踩了（盘在没写 / 盘没了还写着）** |
 | [W1-4](W1-4-快照与自定义镜像.md) | 2026-12-04 | 快照回滚、快照建盘取单文件、自定义镜像开新机、四类资源收尾 | ECS / 快照 / 自定义镜像 / OOS | 5h | 回滚恢复 `/etc/nginx`；**只用一块临时盘就把单个配置文件捞出来**；镜像开出的新机 nginx 自动 running+enabled；**查清"删镜像不会自动删快照"这个方向不对称** |
 | [W1-5](W1-5-UserData首次启动才执行.md) | 2026-12-05 | UserData 开机自动装 nginx：**失败的完整排查过程**；元数据三字段；固定公网 IP 转 EIP | ECS / UserData / cloud-init / 元数据服务 / firewalld / EIP | 5h | `Up 14.27s → 29.43s` 证明脚本从没跑到跑了；浏览器端页面 `Deployed by UserData` 作第三方证据；**查清"填了不执行"的根因不是格式，是机器已经启动过**；顺带确认试用简化页缺 VPC/安全组/UserData 三类入口；`101.37.236.43` 原地转成 EIP 后地址不变但可解绑 |
+| [W1-6](W1-6-ECS闭卷重建实操手册.md) | 2026-12-06 | **闭卷重建**：不看资料从零起一台服务器，七步全链路 + 录屏 | ECS / 密钥对 / 安全组 / 云盘 / fdisk / fstab / growpart / firewalld / nginx / UserData | 3h | 七步走通并计时 **25.5 分钟**（目标 15 分钟属第三遍指标）；三层扩容全生效；**产出 15 分 03 秒双段录像**；一次中止重来，换来三个真实卡点与一个流程漏洞 |
 
 ## 已验证的关键证据
 
@@ -32,6 +33,10 @@
 | 双层防火墙都通 | `systemctl is-active firewalld` → `active`；`firewall-cmd --list-ports` → `80/tcp` | W1-5 §二.7 |
 | 元数据能报出实例身份 | `instance-id`→`i-bp151dijoii856i4v15x`、`region-id`→`cn-hangzhou`、`private-ipv4`→`172.25.98.206` | W1-5 §六 |
 | 公网 IP 已变成可摘除的独立资源 | EIP 控制台有独立 ID `eip-bp1va4en8i2ebwqeecptu`，IP 仍为 `101.37.236.43`，操作列出现「解绑资源」 | W1-5 §二.8 |
+| 三层扩容全部生效（数据盘） | 控制台扩 100G 后 `lsblk` 显示 vdb1=100G **且** `df -hT` 显示 `/data` 100G | W1-6 §二.2 第 5 步 |
+| 两层防火墙 + 现象可区分 | 安全组拒绝=超时、firewalld 拒绝=拒绝连接；`curl -I` 返回 `Server: nginx/1.24.0` | W1-6 §二.2 第 6 步 |
+| 闭卷可复现 | 不看资料完成七步，计时 25.5 分钟，录屏 15 分 03 秒 | W1-6 §二.3 / §二.4 |
+| 幂等性导致无法用"装没装"判断执行 | 手工已装 nginx，UserData 再 `dnf install` 会跳过；只能靠 `Up 29.43s` 与脚本标记 | W1-6 §三.2 |
 
 ## 每篇的固定结构
 
