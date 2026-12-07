@@ -37,7 +37,7 @@ Linux / Shell / Docker / Kubernetes / 阿里云 ECS、VPC、SLB、OSS、RDS、AC
 ## 现在的进度
 
 - [x] W0 准备周：账号、RAM、仓库
-- [ ] W1 云基础与 ECS（**6 / 7 天完成，剩第 7 天复盘**）
+- [x] **W1 云基础与 ECS（7 / 7 天全部完成）**
   - [x] 开第一台 ECS（2C4G 经济型 e，华东1 杭州 B 区）
   - [x] 安全组配好（22 限定来源 + 80 开放）
   - [x] 机器内 firewalld 放行 80
@@ -50,16 +50,17 @@ Linux / Shell / Docker / Kubernetes / 阿里云 ECS、VPC、SLB、OSS、RDS、AC
   - [x] 实例元数据 `100.100.100.200` 取 instance-id / region-id / private-ipv4
   - [x] 固定公网 IP 转 EIP → 解绑 → 释放
   - [x] **闭卷重建七步走通，计时 25.5 分钟，录屏 15 分 03 秒**
-  - [ ] 打安全补丁（3 个 Important Security notice）
+  - [x] 打安全补丁（`updateinfo` 查出 21 条公告 / 内核族 11 个 → `upgrade-minimal --security` 实际动 22 个包 → 包数 599→605，重启后内核 20.2→20.3 生效）
   - [ ] `resize2fs` 真正跑通（本轮全程走 XFS，未触及 ext4 分支）
-- [ ] W2 VPC 与 SLB
-- [ ] W3 OSS 与 RDS
-- [ ] W4 安全与项目一
-- [ ] W5 Docker 与 K8s 基础
-- [ ] W6 K8s 深入与 ACK
-- [ ] W7 项目二 CI/CD
-- [ ] W8 Ansible 与监控
-- [ ] W9 ACP 与求职
+  - [ ] `Unit nginx.service not found` 真因（机制已明确，现场被回滚抹掉，需重做）
+- [ ] W2 VPC 与 SLB（12-08 ~ 12-14）
+- [ ] W3 OSS 与 RDS（12-15 ~ 12-21）
+- [ ] W4 安全与项目一（12-22 ~ 12-28）
+- [ ] W5 Docker 与 K8s 基础（12-29 ~ 01-04）
+- [ ] W6 K8s 深入与 ACK（01-05 ~ 01-11）
+- [ ] W7 项目二 CI/CD（01-12 ~ 01-18）
+- [ ] W8 Ansible 与监控（01-19 ~ 01-25）
+- [ ] W9 ACP 与求职（02-01 ~ 02-05）
 
 ## 三条红线（写在最前面，防止自己犯）
 
