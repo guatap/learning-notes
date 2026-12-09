@@ -54,6 +54,19 @@ Linux / Shell / Docker / Kubernetes / 阿里云 ECS、VPC、SLB、OSS、RDS、AC
   - [ ] `resize2fs` 真正跑通（本轮全程走 XFS，未触及 ext4 分支）
   - [ ] `Unit nginx.service not found` 真因（机制已明确，现场被回滚抹掉，需重做）
 - [ ] W2 VPC 与 SLB（12-08 ~ 12-14）
+  - [x] **Day 1（12-09）自建 VPC `10.0.0.0/16` + 两个跨 AZ 子网 + 两台机器内网互通**
+    - [x] `demo-vpc` `10.0.0.0/16`，`demo-sw-a`（b 区 / `10.0.1.0/24`）、`demo-sw-b`（f 区 / `10.0.2.0/24`）
+    - [x] 元数据服务确认两台实例 ID 与可用区（`cn-hangzhou-b` / `cn-hangzhou-f`）
+    - [x] 看懂系统路由：**一 vSwitch 一条 `/24`，没有 `/16` 汇总**；`100.64.0.0/10` 是云服务保留段
+    - [x] `/24` 可用 **252** 而非 254；网关是 `.253` 而非 `.1`（`proto dhcp`）
+    - [x] 跨 AZ 双向 ping 通；安全组未放 ICMP 时是**静默超时**（不是不可达）
+    - [x] `tcpdump -nn icmp` 抓到双向包，`seq` 连续无丢包
+  - [ ] Day 2 安全组 vs 网络 ACL
+  - [ ] Day 3 NAT 与 EIP
+  - [ ] Day 4 SLB 选型
+  - [ ] Day 5 云解析 + CDN + 备案常识
+  - [ ] Day 6 综合演练 + 录屏
+  - [ ] Day 7 复盘
 - [ ] W3 OSS 与 RDS（12-15 ~ 12-21）
 - [ ] W4 安全与项目一（12-22 ~ 12-28）
 - [ ] W5 Docker 与 K8s 基础（12-29 ~ 01-04）

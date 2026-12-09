@@ -13,6 +13,7 @@
 | [W1-5](W1-5-UserData首次启动才执行.md) | 2026-12-05 | UserData 开机自动装 nginx：**失败的完整排查过程**；元数据三字段；固定公网 IP 转 EIP | ECS / UserData / cloud-init / 元数据服务 / firewalld / EIP | 5h | `Up 14.27s → 29.43s` 证明脚本从没跑到跑了；浏览器端页面 `Deployed by UserData` 作第三方证据；**查清"填了不执行"的根因不是格式，是机器已经启动过**；顺带确认试用简化页缺 VPC/安全组/UserData 三类入口；`101.37.236.43` 原地转成 EIP 后地址不变但可解绑 |
 | [W1-6](W1-6-ECS闭卷重建实操手册.md) | 2026-12-06 | **闭卷重建**：不看资料从零起一台服务器，七步全链路 + 录屏 | ECS / 密钥对 / 安全组 / 云盘 / fdisk / fstab / growpart / firewalld / nginx / UserData | 3h | 七步走通并计时 **25.5 分钟**（目标 15 分钟属第三遍指标）；三层扩容全生效；**产出 15 分 03 秒双段录像**；一次中止重来，换来三个真实卡点与一个流程漏洞 |
 | [W1-7](W1-7-安全补丁与内核生效.md) | 2026-12-07 | 打安全补丁，以及"装到磁盘≠生效"这个机制 | dnf / rpm / kernel / 重启窗口 | 1h | `updateinfo list --security` 查出 **21 行**待打（内核族 **11 个**，版本全是 `5.10.134-20.3`）；`upgrade-minimal --security` 实际动了 **22 个包**（6 装 + 16 升，多出的 1 个是公告里没有的依赖 `kernel-modules-internal`）；包数 **599 → 605**（+6 与 `Installing` 6 行严格吻合）；重启后 `uname -r` **20.2 → 20.3**；**核心：`Complete!` 只是装到磁盘，内核必须重启才生效** |
+| [W2-1](W2-1-VPC网段规划.md) | 2026-12-09 | 自建 VPC `10.0.0.0/16`，两个跨 AZ 子网，两台机器内网互通 | VPC / vSwitch / 路由表 / 安全组 / 元数据服务 / tcpdump | 1h | 建成 `demo-vpc` + `demo-sw-a`(b区/10.0.1.0/24) + `demo-sw-b`(f区/10.0.2.0/24)；**实测校正"VPC 有一条 /16 大路由"这个说法——实际是"一个 vSwitch 一条 /24"，`100.64.0.0/10` 是云服务保留段**；`/24` 可用 **252** 不是 254；网关是 **`.253`** 不是 `.1`（`proto dhcp` 下发）；跨 AZ ping 通时 **`ttl=64` 没掉**；**卡点是安全组默认不放 ICMP，且现象是"静默超时"而非"不可达"**；`tcpdump` 抓到双向包 `seq` 连续无丢包 |
 
 ## 已验证的关键证据
 
@@ -42,6 +43,11 @@
 | 补丁确实生效了（运行态） | 重启前 `uname -r` = 20.2（已装 20.3 但未加载），重启后 = **20.3** | W1-7 §一.5 / §一.6 |
 | 新旧内核并存是刻意设计 | `rpm -q kernel` 同时列出 20.2 与 20.3 | W1-7 §一.7 |
 | 安全更新已清零 | 第二次跑 `upgrade-minimal --security` → `No security updates needed, but 14 updates available` | W1-7 §一.4 |
+| 两台机器确实在不同 AZ | `curl zone-id` → ecs-a `cn-hangzhou-b`、ecs-b `cn-hangzhou-f` | W2-1 §2.4 |
+| VPC 内网互通（双向） | a→b `4 received, 0% loss`；b→a `2 received, 0% loss` | W2-1 §2.7 |
+| 跨 AZ 的包真落地了 | `tcpdump -i eth0 -nn icmp` 抓到 request 与 reply 成对，`seq` 连续 | W2-1 §2.8 |
+| VPC 路由是"一 vSwitch 一条 /24" | 路由表系统条目只有 `10.0.2.0/24`、`10.0.1.0/24`、`100.64.0.0/10`，**无 /16** | W2-1 §2.6 |
+| `/24` 可用地址是 252 | 控制台"可用 IPv4 地址数"列两个 vSwitch 均为 `252` | W2-1 §2.3 |
 
 ## 每篇的固定结构
 
