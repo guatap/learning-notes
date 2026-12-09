@@ -61,6 +61,12 @@ Linux / Shell / Docker / Kubernetes / 阿里云 ECS、VPC、SLB、OSS、RDS、AC
     - [x] `/24` 可用 **252** 而非 254；网关是 `.253` 而非 `.1`（`proto dhcp`）
     - [x] 跨 AZ 双向 ping 通；安全组未放 ICMP 时是**静默超时**（不是不可达）
     - [x] `tcpdump -nn icmp` 抓到双向包，`seq` 连续无丢包
+    - [x] VPC / vSwitch / 路由表层级关系 + 与**经典网络**的区别 + **三类子网**（公网/私网/数据）规划原则
+    - [x] 产出 VPC 规划图（每个 IP 段的用途、路由、出口状态一张图看完）
+    - [x] 镜像 Alinux **4** LTS / 2 核 2 GiB / 40 GiB ESSD（和 W1 的 Alinux 3 不同版本）
+    - [x] 两台机器安全组规则页截图归档，逐条区分「我加的」与「控制台默认的」
+    - [ ] **补一个公网子网**（今天两个都是私网子网，Day 3 建 NAT 前必须先切出来）
+    - [ ] `ping -c 4` 重做一遍（今天两次都是 `Ctrl+C` 中断，`time 38948ms` 无参考价值）
   - [ ] Day 2 安全组 vs 网络 ACL
   - [ ] Day 3 NAT 与 EIP
   - [ ] Day 4 SLB 选型
